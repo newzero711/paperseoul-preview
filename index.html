@@ -1,0 +1,980 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>PAPER SEOUL — One Wire</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@300;400;500;600&family=Inter:wght@500&family=IBM+Plex+Sans+KR:wght@300;400;500&family=Anton+SC&family=Big+Shoulders+Display:wght@800&family=Funnel+Display:wght@800&display=swap" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" rel="stylesheet">
+<style>
+:root{
+  --bg:#0F0F0F;
+  --ink:#F4F4F2;
+  --muted:#9D9D99;
+  --rule:rgba(244,244,242,.16);
+  --card:#1A1A1A;
+  --font:"Inter Tight","Helvetica Neue",Helvetica,Arial,"IBM Plex Sans KR",sans-serif;
+  --kr:"IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif;
+  color-scheme:dark;
+  box-sizing:border-box;
+  padding-top:env(safe-area-inset-top,0px);
+  padding-bottom:env(safe-area-inset-bottom,0px);
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#0F0F0F;--ink:#F4F4F2;--muted:#9D9D99;--rule:rgba(244,244,242,.16);--card:#1A1A1A}}
+:root[data-theme="dark"]{--bg:#0F0F0F;--ink:#F4F4F2;--muted:#9D9D99;--rule:rgba(244,244,242,.16);--card:#1A1A1A}
+*,*::before,*::after{box-sizing:inherit}
+html{background:var(--bg);scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font);-webkit-font-smoothing:antialiased;overflow-x:hidden}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:12;background:var(--bg)}
+a{color:inherit;text-decoration:none}
+a:focus-visible,button:focus-visible{outline:2px solid var(--ink);outline-offset:4px;border-radius:3px}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+
+#gl{position:fixed;inset:0;width:100%;height:100%;z-index:1;pointer-events:none;transition:opacity 1.6s cubic-bezier(.33,0,.2,1) .25s}
+#gl.over{z-index:11}
+/* hand-off: the line drawing dissolves (.loader fade) and the 3D fades in a beat behind it */
+.is-loading #gl{opacity:.001} /* not 0: a zero-opacity layer drops out of compositing and costs a ~200ms stall when it fades back in */
+.gl3d .wordmark{visibility:hidden}
+
+.top{position:fixed;top:0;left:0;right:0;z-index:10;display:flex;align-items:center;justify-content:space-between;height:calc(100px + env(safe-area-inset-top,0px));padding:env(safe-area-inset-top,0px) 64px 0;font-size:.95rem;font-weight:500;letter-spacing:.01em;transition:background .4s}
+.top.solid{background:linear-gradient(to bottom,rgba(15,15,15,.96),rgba(15,15,15,0))}
+.top .right{display:flex;gap:1.5rem}
+.top a,.top button{min-height:44px;display:inline-flex;align-items:center}
+
+/* fixed layers driven by scroll */
+.layer{position:fixed;inset:0;z-index:2;pointer-events:none;opacity:0;will-change:opacity,filter,transform}
+.wordmark{z-index:0;display:flex;align-items:center;justify-content:center;opacity:1}
+.wordmark{--u:calc(100vw / 1440)}
+/* Figma 142:2631: one line centred on the viewport, dark-light-dark gradient at 40%, layer blur 10 (= CSS 5px), scaled by --u */
+.wordmark span{font-family:"Anton SC",var(--font);font-weight:400;font-size:calc(300 * var(--u));letter-spacing:calc(-8 * var(--u));line-height:normal;white-space:nowrap;background:linear-gradient(90deg,rgba(27,27,30,.4),rgba(233,239,246,.4),rgba(27,27,30,.4));-webkit-background-clip:text;background-clip:text;color:transparent;filter:blur(calc(5 * var(--u)))}
+.herofoot{display:flex;align-items:flex-end;justify-content:center;padding:0 3.5vw calc(env(safe-area-inset-bottom,0px) + 34px);opacity:1}
+.herofoot .hint{font-size:12px;letter-spacing:.03em;color:var(--muted)}
+
+
+
+.spacer{height:var(--h)}
+
+/* trusted by */
+.brands{position:relative;z-index:3;background:var(--bg);padding:24vh 3.5vw 18vh;display:grid;grid-template-columns:minmax(10rem,15%) 1fr;gap:2.5rem}
+.side{position:sticky;top:6.5rem;align-self:start;font-size:.85rem;font-weight:500;letter-spacing:.04em;line-height:1.5}
+.tag{display:inline-block;border:1px solid var(--ink);border-radius:5px;padding:.1rem .45rem;margin-top:.25rem}
+.logos{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(5,1fr)}
+.cell{position:relative;aspect-ratio:2.55/1;display:flex;align-items:center;justify-content:center;border-right:1px solid var(--rule);border-bottom:1px solid var(--rule);opacity:0;transition:opacity .6s ease}
+.cell:nth-child(-n+5){border-top:1px solid var(--rule)}
+.cell:nth-child(5n+1){border-left:1px solid var(--rule)}
+.cell::before{content:"";position:absolute;inset:-6px;pointer-events:none;--x:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M6 0v12M0 6h12' stroke='%23F4F4F2' stroke-width='1.2'/%3E%3C/svg%3E");background:var(--x) top left/12px no-repeat,var(--x) top right/12px no-repeat,var(--x) bottom left/12px no-repeat,var(--x) bottom right/12px no-repeat}
+.logo{display:inline-flex;align-items:center;gap:.45rem;color:var(--ink);font-size:clamp(.95rem,1.55vw,1.4rem);white-space:nowrap;opacity:0}
+.logos.in .cell{opacity:1;transition-delay:calc(var(--i) * 45ms)}
+.logos.in .logo{animation:logoIn 1.6s cubic-bezier(.2,.7,.2,1) forwards;animation-delay:calc(var(--i) * 90ms + 200ms)}
+@keyframes logoIn{0%{opacity:0;color:#7FA7D6;transform:translateY(8px)}35%{opacity:1;color:#7FA7D6;transform:none}100%{opacity:1;color:var(--ink);transform:none}}
+
+/* featured work */
+.featured{position:relative;z-index:3;background:var(--bg);padding:6vh 3.5vw 22vh;display:grid;grid-template-columns:31% 1fr;gap:2.5rem;overflow:hidden;overflow:clip} /* clip, not hidden: keeps the sticky WORK title working */
+.featured .side{font-size:.95rem}
+.pill{display:inline-flex;align-items:center;gap:14px;margin-top:1.6rem;min-height:48px;padding:0 26px;border:1px solid var(--rule);border-radius:999px;font:500 15px/24px Inter,var(--font);letter-spacing:-.04em;color:#F4F4F2;position:relative;transition:background .25s,color .25s,border-color .25s}
+.pill:hover{background:var(--ink);color:#0F0F0F;border-color:var(--ink)}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:20px;align-items:start}
+.col{display:flex;flex-direction:column;gap:20px;will-change:transform}
+.col.a{margin-top:14rem}
+.work{position:relative;display:block;aspect-ratio:1;border-radius:8px;overflow:hidden;background:var(--tone);color:#fff}
+.work .art{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;transition:transform 1s cubic-bezier(.2,.7,.2,1)}
+.work:hover .art{transform:scale(1.04)}
+.work .cap{position:absolute;left:30px;bottom:30px;right:83px} /* Figma Work card: 30 padding, 30 icon + 23 gap on the right */
+.work .name{display:block;font-family:Pretendard,var(--kr);font-size:20px;font-weight:600;line-height:1.2;letter-spacing:-.02em}
+.work:hover .name,.work:focus-visible .name{text-transform:uppercase} /* Figma Hover state */
+.work .ic{position:absolute;right:30px;bottom:30px;width:30px;height:30px}
+.work .ic svg{position:absolute;inset:0;width:100%;height:100%;stroke:#fff;stroke-width:1.6;fill:none;transition:opacity .3s,transform .35s}
+.work .ic .arrow{opacity:0;transform:translateX(-8px)}
+.work:hover .ic .plus,.work:focus-visible .ic .plus{opacity:0;transform:rotate(90deg)}
+.work:hover .ic .arrow,.work:focus-visible .ic .arrow{opacity:1;transform:none}
+
+/* footer */
+/* statement (ref itsoffbrand): pinned for 200vh; a P clip spins and grows until its plate fills the screen, then the line wipes in */
+.stmt{position:relative;z-index:3;background:var(--bg);height:300vh}
+.stmt .pin{position:sticky;top:0;height:100vh;overflow:hidden}
+.stmt .pfill{position:absolute;inset:0;display:block;width:100%;height:100%}
+.stmt .ring{fill:none;stroke:rgba(244,244,242,.14);stroke-width:1}
+.top.on-fill{background:none}
+.top.on-fill .brand,.top.on-fill .right button{filter:invert(1)} /* dark logo + menu over the light rainbow */
+.stmt-title{position:absolute;left:0;right:0;top:50%;margin:0;padding:0 64px;transform:translateY(-50%);text-align:center;font-family:"Big Shoulders Display",var(--font);font-weight:800;font-size:clamp(36px,6.95vw,100px);line-height:1.1;text-transform:uppercase;color:#0F0F0F;clip-path:inset(0 100% 0 0)}
+.hi{position:relative;z-index:3;background:var(--bg);padding:0 3.5vw calc(env(safe-area-inset-bottom,0px) + 48px)}
+.underwire{display:block;width:100%;height:auto;margin-top:22.4px}
+.underwire path{fill:none;stroke:#D8D8D4;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+.links{display:flex;flex-wrap:wrap;gap:1rem 2.5rem;margin-top:90px;font-size:.9rem;font-weight:500;letter-spacing:.02em}
+.links a{min-height:44px;display:inline-flex;align-items:center;border-bottom:1px solid transparent;transition:border-color .2s}
+.links a:hover{border-color:var(--ink)}
+.links .copy{margin:0 0 0 auto;min-height:44px;display:inline-flex;align-items:center}
+
+dialog.menu{margin:0;width:100%;height:100%;max-width:none;max-height:none;border:0;padding:calc(env(safe-area-inset-top,0px) + 1.5rem) 3.5vw 3rem;background:var(--bg);color:var(--ink)}
+dialog.menu::backdrop{background:var(--bg)}
+.menu .bar{display:flex;justify-content:space-between;font-size:.95rem;font-weight:500}
+.menu .bar button{min-height:44px}
+.menu nav{display:flex;flex-direction:column;margin-top:14vh;gap:.3rem}
+.menu nav a{font-size:clamp(2.6rem,8vw,6rem);font-weight:500;letter-spacing:-.03em;line-height:1.05;color:var(--muted);transition:color .2s}
+.menu nav a:hover,.menu nav a:focus-visible{color:var(--ink)}
+
+
+/* ---- PAPER SEOUL content (Figma 96:100) ---- */
+.brand{display:inline-flex;align-items:center;height:18px}
+.brand i{display:block;height:100%;background:url(assets/logo-paperseoul.png) no-repeat}
+.brand .b1{width:87.72px;margin-right:-4.914px;background-size:106.31% 218.72%;background-position:-5.54px -1.97px}
+.brand .b2{width:87.31px;background-size:106.81% 218.72%;background-position:0 -19.24px}
+.top .right button{font-family:"Anton SC",var(--font);font-size:18px;line-height:1}
+
+/* Intro (Figma 120:1901): one big dim paragraph, first line flush right; a 300px light follows the cursor under the 20% text */
+@property --o{syntax:"<number>";inherits:true;initial-value:0}
+.between{display:flex;flex-direction:column;justify-content:center;gap:56px;padding:0 64px}
+.between .lead{position:relative;margin:0;font-family:Pretendard,var(--kr);font-weight:500;font-size:clamp(24px,4.17vw,80px);line-height:1.3;letter-spacing:-.04em;word-break:keep-all;color:rgba(237,235,230,.2);background:radial-gradient(300px circle at var(--x,-999px) var(--y,-999px),rgba(237,235,230,var(--o,0)) 0%,rgba(237,235,230,calc(var(--o,0) * .6)) 20%,rgba(237,235,230,calc(var(--o,0) * .3)) 40%,rgba(237,235,230,calc(var(--o,0) * .1)) 60%,transparent 100%);-webkit-background-clip:text;background-clip:text;transition:--o .5s ease}
+.between .lead.lit{--o:1}
+.between .lead .l1{display:block;text-align:right}
+.between .row{display:flex;align-items:flex-end;justify-content:flex-end}
+.between .pclip{position:absolute;left:16.92%;top:23.5%;width:62%;aspect-ratio:813/278} /* Figma 155:2688: the 3D clip lies behind the paragraph here, plate to the left */
+.between .pill{margin-top:0;pointer-events:auto}
+
+
+.sect{margin:0;font-family:"Anton SC",var(--font);font-weight:400;font-size:30px;line-height:22.8px;text-transform:uppercase;letter-spacing:0}
+.logo{position:relative;display:block;overflow:hidden}
+.logo img{position:absolute;display:block;max-width:none}
+.featured .pill{margin-top:1.6rem}
+
+.work{background:#1A1A1A}
+.work .art{display:block;width:100%;height:100%;object-fit:cover}
+.work::after{content:"";position:absolute;left:0;right:0;bottom:0;height:55.5%;background:linear-gradient(to bottom,rgba(0,0,0,0),rgba(0,0,0,.75));pointer-events:none}
+.work .cap{z-index:1;display:flex;flex-direction:column;gap:8px}
+.work .meta{font-family:Pretendard,var(--kr);font-size:12px;line-height:14px;letter-spacing:-.01em;color:rgba(255,255,255,.72)}
+.work .ic{z-index:1}
+
+.movie{position:relative;z-index:3;background:var(--bg)}
+.movie video{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;background:#000}
+
+.marquee{position:relative;z-index:4;height:340px;overflow:hidden;margin:-192px 0 52px;pointer-events:none} /* Figma movie section: 200 below the video */
+.band{position:absolute;left:-300px;right:-300px;overflow:hidden;padding:22px 0}
+.band.dark{top:150px;background:#22232A;transform:rotate(-4deg)}
+.band.blue{top:158px;background:#1A3CFF;transform:rotate(4deg)}
+.track{display:flex;width:max-content;animation:slide 40s linear infinite}
+.band.blue .track{animation-direction:reverse;animation-duration:30s}
+.track p{margin:0;padding-right:40px;font-family:Pretendard,var(--kr);font-weight:900;font-size:40px;letter-spacing:-.01em;color:#fff;white-space:pre}
+@keyframes slide{to{transform:translateX(-50%)}}
+
+
+/* ---- loader: P clips drawn as an outlined wire, then handed to the 3D ---- */
+.loader{display:none;position:fixed;inset:0;z-index:100;background:#fff;transition:opacity 1s cubic-bezier(.45,0,.55,1),visibility 0s linear 1s}
+.has-loader .loader{display:block}
+.loader.done{opacity:0;visibility:hidden;pointer-events:none}
+/* ref ghuynguyen: a dark box on white draws the clip, then grows to full screen (.open) and fades into the page (.done) */
+/* Figma 164:170: 360x240 box (3:2), PAPERSEOUL 20px under it */
+.loader{--w:min(360px,78vw,75vh);--lead:1.65s} /* --lead: the paper flip-through (시안2) runs first; the drawing and everything after it waits this long */
+.loader .box{position:absolute;left:50%;top:50%;width:var(--w);height:calc(var(--w) * 2 / 3);overflow:hidden;background:var(--bg);transform:translate(-50%,-50%);transition:width .9s cubic-bezier(.76,0,.24,1),height .9s cubic-bezier(.76,0,.24,1)}
+.loader.open .box{width:100%;height:100%}
+/* first the box sweeps up from its bottom edge and the drawing rises into place (ref ghuynguyen) */
+.loader .box{animation:boxIn .9s cubic-bezier(.76,0,.24,1) both}
+.loader svg{animation:svgIn .9s cubic-bezier(.76,0,.24,1) both}
+@keyframes boxIn{from{clip-path:inset(100% 0 0 0)}to{clip-path:inset(0)}}
+@keyframes svgIn{from{transform:translate(-50%,-38%)}to{transform:translate(-50%,-50%)}}
+/* wordmark under the box: rises in with the drawing, fades out as the box opens (the page wordmark then rises behind) */
+.loader .word{position:absolute;left:0;right:0;top:calc(50% + var(--w) / 3 + 20px);margin:0;text-align:center;font:40px/1 "Anton SC",var(--font);color:#000;transition:opacity .3s ease;animation:wordIn .9s cubic-bezier(.76,0,.24,1) calc(var(--lead) + .5s) backwards}
+.loader.open .word{opacity:0}
+@keyframes wordIn{from{opacity:0;transform:translateY(12px)}}
+/* the drawing scales with the box. Small box: Figma 164:170 size (35.03px per unit at 240 tall = 87.58%), drawing centred (its bbox centre sits +0.1927 units right = 3.21% of 6).
+   Open: 6 world units at the 3D camera (fov 32, z 11) = 95.11% of the view height x hero scale 0.8 = 76.09%, back on the origin, so full screen lands on the hero clips */
+.loader svg{position:absolute;left:50%;top:50%;height:87.58%;aspect-ratio:1;overflow:visible;transform:translate(-50%,-50%);translate:-3.21% 0;transition:height .9s cubic-bezier(.76,0,.24,1),translate .9s cubic-bezier(.76,0,.24,1)}
+.loader.open svg{height:76.09%;translate:0 0}
+.loader path{fill:none;stroke:var(--ink);stroke-width:.02;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1 2;stroke-dashoffset:1.01;animation:wireDraw 1.3s cubic-bezier(.65,0,.35,1) calc(var(--lead) + .5s) forwards;transition:stroke-width .9s cubic-bezier(.76,0,.24,1)} /* dash starts just off the path: no round-cap dot before the draw */
+.loader .b path{animation-delay:calc(var(--lead) + .85s)}
+/* link crossing (A over B): composite the redrawn pair first, so the clip edge leaves no grey seam across the wire */
+.loader .link{opacity:.999}
+/* wire body: outline of the 3D tube (RAD .046 = .092 wide) — ink stroke at full width, bg stroke inside it (.092 - 2 x line).
+   line: .02 in the small box (Figma 0.7px), thinning to .0085 as it opens so full screen keeps a ~1px line */
+.loader .w{stroke-width:.092}
+.loader .wi{stroke:var(--bg);stroke-width:.052}
+.loader.open .wi{stroke-width:.075}
+.loader.open .pl{stroke-width:.0085}
+/* plate: outline, then filled with the bg so it hides the wire behind it like the 3D plate does */
+.loader .pl{fill:var(--bg);fill-opacity:0;fill-rule:evenodd;animation:wireDraw .7s cubic-bezier(.65,0,.35,1) calc(var(--lead) + 1.7s) forwards,plateFill .3s ease calc(var(--lead) + 2.3s) forwards}
+.loader .b .pl{animation-delay:calc(var(--lead) + 1.9s),calc(var(--lead) + 2.5s)}
+@keyframes wireDraw{to{stroke-dashoffset:0}}
+@keyframes plateFill{to{fill-opacity:1}}
+/* 시안2 — paper flip-through before the drawing (ref ghuynguyen's image burst): the work photos sit on the box as a pad of
+   sheets and flip up over the top edge one after another, like a notepad, until the last one uncovers the dark box.
+   Each sheet is five hinged bands, each turning a little more than the one above, so it curls as it turns (the free edge
+   leads, then trails); fronts carry a paper grain and darken toward the free edge as they lift, backs are plain paper, and a lifting sheet casts a shadow on the one below */
+.loader{--grain:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .42  0 0 0 0 .4  0 0 0 0 .37  0 0 0 .6 0'/></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>")}
+.loader .stack{position:absolute;left:50%;top:50%;width:var(--w);height:calc(var(--w) * 2 / 3);transform:translate(-50%,-50%);animation:boxIn .9s cubic-bezier(.76,0,.24,1) backwards}
+.loader .page{--at:calc(1.05s + var(--i) * .13s);position:absolute;inset:0;z-index:calc(10 - var(--i));transform-origin:50% 0;transform-style:preserve-3d;animation:pageFlip .62s cubic-bezier(.55,.06,.32,1) var(--at) both}
+.loader .seg{position:absolute;left:0;top:100%;width:100%;height:100%;transform-origin:50% 0;transform-style:preserve-3d}
+.loader .page>.seg{top:0;height:20%}
+.loader .seg .seg{animation:curl .62s cubic-bezier(.45,0,.4,1) var(--at) both}
+.loader .front,.loader .back{position:absolute;inset:0 0 -1px;backface-visibility:hidden;-webkit-backface-visibility:hidden;animation:sheetOut .62s linear var(--at) both}
+.loader .front{overflow:hidden;background:#d9d6cf}
+.loader .front img{position:absolute;left:0;width:100%;height:calc(500% - 5px);object-fit:cover} /* each band's front is 1px taller (no seams): undo that */
+.loader .front::before{content:"";position:absolute;inset:0;z-index:1;background:var(--grain);mix-blend-mode:multiply;opacity:.32}
+.loader .front::after{content:"";position:absolute;inset:0;z-index:2;background:rgba(0,0,0,calc(.06 + var(--k) * .09));opacity:0;animation:lift .62s ease-in var(--at) both}
+.loader .back{transform:rotateX(180deg);background:var(--grain),linear-gradient(#f3f1ec,#e4e1da)}
+.loader .page::after{content:"";position:absolute;inset:0;transform:translateZ(.5px);backface-visibility:hidden;-webkit-backface-visibility:hidden;background:linear-gradient(rgba(0,0,0,.55),rgba(0,0,0,0) 70%);opacity:0;animation:cast .62s ease calc(var(--at) - .13s) both}
+.loader .page:first-child::after{display:none}
+@keyframes pageFlip{from{transform:perspective(1100px) rotateX(0)}to{transform:perspective(1100px) rotateX(180deg)}}
+@keyframes curl{0%,100%{transform:rotateX(0)}35%{transform:rotateX(13deg)}75%{transform:rotateX(-6deg)}}
+@keyframes sheetOut{0%,72%{opacity:1}100%{opacity:0}}
+@keyframes lift{0%{opacity:0}45%,100%{opacity:1}}
+@keyframes cast{0%,100%{opacity:0}35%{opacity:.9}}
+html{scrollbar-gutter:stable} /* no layout jump when the scroll lock lifts */
+.is-loading,.is-loading body{overflow:hidden}
+.is-loading{background:#fff} /* scrollbar gutter matches the white loader */
+/* page wordmark rises in from below once the loader lifts (Glass draws it in the 3D backdrop and mirrors this there) */
+.wordmark span{transition:transform 1.4s cubic-bezier(.22,1,.36,1),opacity 1.4s cubic-bezier(.22,1,.36,1)}
+.is-loading .wordmark span{opacity:0;transform:translateY(12vh)}
+
+@media (max-width:760px){
+  .loader.open svg{height:50.22%} /* hero stage is scaled 0.66 on mobile (76.09% x 0.66) */
+  .loader.open .pl{stroke-width:.013}
+  .loader.open .wi{stroke-width:.066}
+  .between{padding:0 5vw;gap:2rem}
+  .marquee{height:220px;margin:-110px 0 30px}
+  .band.dark{top:100px}.band.blue{top:50px}
+  .track p{font-size:24px;padding-right:24px}
+  .top{height:calc(92px + env(safe-area-inset-top,0px));padding-left:5vw;padding-right:5vw}
+  .brands,.featured{grid-template-columns:1fr}
+  .stmt-title{padding:0 5vw}
+  .side{position:static}
+  .logos{grid-template-columns:repeat(3,1fr)}
+  .cell:nth-child(-n+5){border-top:0}
+  .cell:nth-child(5n+1){border-left:0}
+  .cell:nth-child(-n+3){border-top:1px solid var(--rule)}
+  .cell:nth-child(3n+1){border-left:1px solid var(--rule)}
+  .cols{grid-template-columns:1fr}
+  .col.a{margin-top:0}
+  .col{gap:4vw}
+  .links .copy{margin-left:0}
+}
+@media (prefers-reduced-motion: reduce){
+  .loader path{animation:none;stroke-dashoffset:0}
+  .loader .pl{fill-opacity:1}
+  .loader,.loader .box,.loader svg,.loader path{transition-duration:.3s}
+  .loader .box,.loader svg,.loader .word{animation:none}
+  .loader{--lead:0s}
+  .loader .stack{display:none}
+  .wordmark span,#gl{transition:none}
+  .logos.in .logo{animation:none;opacity:1}
+  .track{animation:none}
+  .cell{transition:none}
+  .col{transform:none!important}
+}
+</style>
+</head>
+<body>
+<!-- loader: same clip path/plate as the 3D module (clip-local y-up coords; pose = poseA/poseB) -->
+<div class="loader" id="loader" role="status" aria-label="로딩 중"><p class="word" aria-hidden="true">PAPERSEOUL</p><div class="box">
+  <svg viewBox="-3 -3 6 6" aria-hidden="true" focusable="false">
+    <g transform="scale(1,-1)">
+      <g transform="translate(-0.6 -0.2) rotate(10.313) translate(-0.46 1.88)"><path class="w" pathLength="1" d="M1 -1.27V-3.22A0.5 0.5 0 0 0 0 -3.22V-0.4A0.4165 0.33 0 0 0 0.833 -0.4V-2.58A0.3415 0.3415 0 0 0 0.15 -2.58V-1.36"/><path class="wi" pathLength="1" d="M1 -1.27V-3.22A0.5 0.5 0 0 0 0 -3.22V-0.4A0.4165 0.33 0 0 0 0.833 -0.4V-2.58A0.3415 0.3415 0 0 0 0.15 -2.58V-1.36"/><path class="pl" pathLength="1" d="M-0.133 -1.16H0.267V-0.807H0.6465A0.4035 0.4035 0 0 1 0.6465 0H-0.083Q-0.133 0 -0.133 -0.05ZM0.267 -0.54H0.55A0.15 0.15 0 0 1 0.55 -0.24H0.267Z"/></g>
+      <g class="b" transform="translate(0.6 0.2) rotate(-24.064) translate(-0.46 1.88)"><path class="w" pathLength="1" d="M1 -1.27V-3.22A0.5 0.5 0 0 0 0 -3.22V-0.4A0.4165 0.33 0 0 0 0.833 -0.4V-2.58A0.3415 0.3415 0 0 0 0.15 -2.58V-1.36"/><path class="wi" pathLength="1" d="M1 -1.27V-3.22A0.5 0.5 0 0 0 0 -3.22V-0.4A0.4165 0.33 0 0 0 0.833 -0.4V-2.58A0.3415 0.3415 0 0 0 0.15 -2.58V-1.36"/><path class="pl" pathLength="1" d="M-0.133 -1.16H0.267V-0.807H0.6465A0.4035 0.4035 0 0 1 0.6465 0H-0.083Q-0.133 0 -0.133 -0.05ZM0.267 -0.54H0.55A0.15 0.15 0 0 1 0.55 -0.24H0.267Z"/></g>
+      <!-- link: at this crossing B's loop passes behind A (as in the 3D, where B is tilted on its long axis),
+           so A's wire is drawn again on top, clipped to the crossing; it shares A's draw timing -->
+      <clipPath id="ldLink" clipPathUnits="userSpaceOnUse"><circle cx="0.179" cy="-1.532" r="0.15"/></clipPath>
+      <g class="link" clip-path="url(#ldLink)"><g transform="translate(-0.6 -0.2) rotate(10.313) translate(-0.46 1.88)"><path class="w" pathLength="1" d="M1 -1.27V-3.22A0.5 0.5 0 0 0 0 -3.22V-0.4A0.4165 0.33 0 0 0 0.833 -0.4V-2.58A0.3415 0.3415 0 0 0 0.15 -2.58V-1.36"/><path class="wi" pathLength="1" d="M1 -1.27V-3.22A0.5 0.5 0 0 0 0 -3.22V-0.4A0.4165 0.33 0 0 0 0.833 -0.4V-2.58A0.3415 0.3415 0 0 0 0.15 -2.58V-1.36"/></g></g>
+    </g>
+  </svg>
+</div><div class="stack" aria-hidden="true"></div></div>
+<script>
+(function(){
+  var root = document.documentElement, el = document.getElementById('loader'), done = false;
+  root.classList.add('has-loader', 'is-loading');
+  var behind = function(on){ document.querySelectorAll('.top, main').forEach(function(n){ n.inert = on; }); }; // no Tab focus behind the overlay
+  var reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // 시안2: the work photos become a pad of paper sheets that flip up one after another before the clip is drawn
+  var stack = el.querySelector('.stack');
+  if (!reduce) ['hololive', 'house-of-cj', 'berry-good', 'kream', 'lotteria', 'kream-2'].forEach(function(name, i){
+    var page = document.createElement('div'), parent = page;
+    page.className = 'page'; page.style.setProperty('--i', i);
+    for (var k = 0; k < 5; k++) { // five hinged bands per sheet, so it curls as it turns
+      var seg = document.createElement('div');
+      seg.className = 'seg'; seg.style.setProperty('--k', k);
+      seg.innerHTML = '<div class="front"><img src="assets/loader/' + name + '.jpg" alt="" style="top:calc(' + (-100 * k) + '% + ' + k + 'px)"></div><div class="back"></div>';
+      parent.appendChild(seg); parent = seg;
+    }
+    stack.appendChild(page);
+  });
+  var lead = parseFloat(getComputedStyle(el).getPropertyValue('--lead')) || 0; // seconds the flip-through adds in front of the drawing
+  window.hideLoader = function(){
+    if (done) return;
+    done = true;
+    el.classList.add('open'); // the box grows to full screen (0.9s), then the overlay fades into the page
+    setTimeout(function(){
+      window.loaderDone = true;
+      root.classList.remove('is-loading');
+      el.classList.add('done');
+      behind(false);
+      document.dispatchEvent(new Event('loaderdone'));
+    }, reduce ? 300 : 900);
+  };
+  setTimeout(window.hideLoader, 8000); // safety net first: never trap the page behind the loader
+  document.addEventListener('DOMContentLoaded', function(){ if (!window.loaderDone) behind(true); });
+  var loaded = new Promise(function(r){ document.readyState === 'complete' ? r() : addEventListener('load', r, { once: true }); });
+  var drawn = new Promise(function(r){ setTimeout(r, reduce ? 0 : 2900 + lead * 1000); }); // CSS: box rises 0-0.9s, sheets flip 1.05-2.3s, drawing lead+0.5 to lead+2.8s
+  Promise.all([loaded.then(function(){ return document.fonts && document.fonts.ready; }), drawn]).then(window.hideLoader, window.hideLoader);
+})();
+</script>
+
+<header class="top">
+  <a href="#" aria-label="PAPER SEOUL, 처음으로"><span class="brand" role="img" aria-label="PAPER SEOUL"><i class="b1"></i><i class="b2"></i></span></a>
+  <div class="right">
+    <button type="button" id="menuBtn" aria-haspopup="dialog">menu</button>
+  </div>
+</header>
+
+<canvas id="gl" aria-hidden="true"></canvas>
+
+<div class="layer wordmark" aria-hidden="true"><span>PAPER SEOUL</span></div>
+<div class="layer herofoot">
+  <span class="hint" aria-hidden="true">KEEP SCROLLING</span>
+</div>
+<div class="layer between">
+  <p class="lead"><span class="pclip" aria-hidden="true"></span><span class="l1">페이퍼서울은 브랜드의 메시지를 생생한 </span>경험으로 구현하는 크리에이티브 에이전시입니다. 하나의 아이디어가 실제 현장의 경험으로 이어질 수 있도록 기획과 디자인, 공간 설계부터 현장 운영까지 End-to-End 서비스를 제공하며, 새로운 시선과 완성도 높은 실행력으로 브랜드가 가장 빛나는 순간을 만들어 갑니다.</p>
+  <div class="row"><a class="pill" href="#">ABOUT US <span aria-hidden="true">→</span></a></div>
+</div>
+
+<main>
+  <div class="spacer" data-k="0" style="--h:210vh"></div>
+  <div class="spacer" data-k="1" style="--h:230vh"></div>
+
+  <section class="stmt" data-k="2" aria-labelledby="stmtTitle">
+    <div class="pin">
+      <svg class="pfill" aria-hidden="true" focusable="false">
+        <defs>
+          <linearGradient id="pgrad" gradientUnits="userSpaceOnUse" spreadMethod="reflect" x1="0" y1="0" x2="1440" y2="0">
+            <stop offset="0" stop-color="#EAE7E2"/><stop offset=".14" stop-color="#BFE3DC"/><stop offset=".3" stop-color="#7DB6E8"/><stop offset=".44" stop-color="#B9CBE0"/><stop offset=".58" stop-color="#F2D15A"/><stop offset=".72" stop-color="#F3A93A"/><stop offset=".86" stop-color="#EE8A8A"/><stop offset="1" stop-color="#E57DB4"/>
+          </linearGradient>
+          <mask id="pmask" maskUnits="userSpaceOnUse" x="0" y="0" width="1440" height="900">
+            <g id="pshape"><g transform="scale(1,-1) translate(-0.46 1.88)"><path fill="#fff" fill-rule="evenodd" d="M-0.133 -1.16H0.267V-0.807H0.6465A0.4035 0.4035 0 0 1 0.6465 0H-0.083Q-0.133 0 -0.133 -0.05ZM0.267 -0.54H0.55A0.15 0.15 0 0 1 0.55 -0.24H0.267Z"/><path fill="none" stroke="#fff" stroke-width="0.092" stroke-linecap="round" stroke-linejoin="round" d="M1 -1.27V-3.22A0.5 0.5 0 0 0 0 -3.22V-0.4A0.4165 0.33 0 0 0 0.833 -0.4V-2.58A0.3415 0.3415 0 0 0 0.15 -2.58V-1.36"/></g></g>
+          </mask>
+        </defs>
+        <circle class="ring"/><circle class="ring"/>
+        <rect width="100%" height="100%" fill="url(#pgrad)" mask="url(#pmask)"/>
+      </svg>
+      <h2 class="stmt-title" id="stmtTitle">Beyond the Familiar,<br>Into the Experience.</h2>
+    </div>
+  </section>
+
+  <section class="featured" id="works" data-k="3" aria-labelledby="worksTitle">
+    <div class="side">
+      <h2 class="sect" id="worksTitle">WORK</h2>
+      <a class="pill" href="#">ALL WORK <span aria-hidden="true">→</span></a>
+    </div>
+    <div class="cols">
+      <div class="col a">
+        <a class="work" href="#"><img class="art" src="assets/work/hololive.jpg" alt="" loading="lazy"><span class="cap"><span class="name">HOLOLIVE POP-UP</span><span class="meta">POP-UP · 2025</span></span><span class="ic" aria-hidden="true"><svg class="plus" viewBox="0 0 30 30"><path d="M15 3v24M3 15h24"/></svg><svg class="arrow" viewBox="0 0 30 30"><path d="M4 15h22M18 7l8 8-8 8"/></svg></span></a>
+        <a class="work" href="#"><img class="art" src="assets/work/house-of-cj.jpg" alt="" loading="lazy"><span class="cap"><span class="name">HOUSE OF CJ</span><span class="meta">EXHIBITION · 2025</span></span><span class="ic" aria-hidden="true"><svg class="plus" viewBox="0 0 30 30"><path d="M15 3v24M3 15h24"/></svg><svg class="arrow" viewBox="0 0 30 30"><path d="M4 15h22M18 7l8 8-8 8"/></svg></span></a>
+        <a class="work" href="#"><img class="art" src="assets/work/berry-good.jpg" alt="" loading="lazy"><span class="cap"><span class="name">HOLOLIVE POP-UP</span><span class="meta">POP-UP · 2025</span></span><span class="ic" aria-hidden="true"><svg class="plus" viewBox="0 0 30 30"><path d="M15 3v24M3 15h24"/></svg><svg class="arrow" viewBox="0 0 30 30"><path d="M4 15h22M18 7l8 8-8 8"/></svg></span></a>
+      </div>
+      <div class="col b">
+        <a class="work" href="#"><img class="art" src="assets/work/kream.jpg" alt="" loading="lazy"><span class="cap"><span class="name">KREAM TREND CARD GALLERY</span><span class="meta">EXHIBITION · 2025</span></span><span class="ic" aria-hidden="true"><svg class="plus" viewBox="0 0 30 30"><path d="M15 3v24M3 15h24"/></svg><svg class="arrow" viewBox="0 0 30 30"><path d="M4 15h22M18 7l8 8-8 8"/></svg></span></a>
+        <a class="work" href="#"><img class="art" src="assets/work/lotteria.jpg" alt="" loading="lazy"><span class="cap"><span class="name">LOTTERIA 떼리앙</span><span class="meta">POP-UP · 2025</span></span><span class="ic" aria-hidden="true"><svg class="plus" viewBox="0 0 30 30"><path d="M15 3v24M3 15h24"/></svg><svg class="arrow" viewBox="0 0 30 30"><path d="M4 15h22M18 7l8 8-8 8"/></svg></span></a>
+        <a class="work" href="#"><img class="art" src="assets/work/kream-2.jpg" alt="" loading="lazy"><span class="cap"><span class="name">KREAM TREND CARD GALLERY</span><span class="meta">EXHIBITION · 2025</span></span><span class="ic" aria-hidden="true"><svg class="plus" viewBox="0 0 30 30"><path d="M15 3v24M3 15h24"/></svg><svg class="arrow" viewBox="0 0 30 30"><path d="M4 15h22M18 7l8 8-8 8"/></svg></span></a>
+      </div>
+    </div>
+  </section>
+
+  <section class="movie" aria-label="프로젝트 리캡 영상">
+    <video src="media/movie.mp4" poster="assets/movie-poster.jpg" autoplay muted loop playsinline preload="metadata"></video>
+  </section>
+
+  <section class="marquee" aria-label="BRAND EVENT, BRAND ACTIVATION, POP-UP &amp; EXHIBITION, EVENT OPERATION. 정답 없는 발상을 하는 곳, PAPERSEOUL">
+    <div class="band dark" aria-hidden="true"><div class="track"><p>BRAND EVENT · BRAND ACTIVATION · POP-UP &amp; EXHIBITION · EVENT OPERATION ·</p><p>BRAND EVENT · BRAND ACTIVATION · POP-UP &amp; EXHIBITION · EVENT OPERATION ·</p><p>BRAND EVENT · BRAND ACTIVATION · POP-UP &amp; EXHIBITION · EVENT OPERATION ·</p><p>BRAND EVENT · BRAND ACTIVATION · POP-UP &amp; EXHIBITION · EVENT OPERATION ·</p></div></div>
+    <div class="band blue" aria-hidden="true"><div class="track"><p>정답 없는 발상을 하는 곳, PAPERSEOUL&nbsp;&nbsp;✦</p><p>정답 없는 발상을 하는 곳, PAPERSEOUL&nbsp;&nbsp;✦</p><p>정답 없는 발상을 하는 곳, PAPERSEOUL&nbsp;&nbsp;✦</p><p>정답 없는 발상을 하는 곳, PAPERSEOUL&nbsp;&nbsp;✦</p><p>정답 없는 발상을 하는 곳, PAPERSEOUL&nbsp;&nbsp;✦</p><p>정답 없는 발상을 하는 곳, PAPERSEOUL&nbsp;&nbsp;✦</p></div></div>
+  </section>
+
+  <section class="brands" id="clients" aria-labelledby="clientsTitle">
+    <div class="side"><h2 class="sect" id="clientsTitle">Clients</h2></div>
+    <ul class="logos" id="logos" aria-label="함께한 브랜드 로고 40개">
+        <li class="cell" style="--i:0"><span class="logo" style="width:81.94%;aspect-ratio:180/20.87"><img src="assets/clients/01.png" alt="" style="left:0;top:0;width:100%;height:100%"></span></li>
+        <li class="cell" style="--i:1"><span class="logo" style="width:47.43%;aspect-ratio:104.18/20.25"><img src="assets/clients/02.png" alt="" style="left:0;top:0;width:100%;height:100%"></span></li>
+        <li class="cell" style="--i:2"><span class="logo" style="width:48.06%;aspect-ratio:105.57/28.5"><img src="assets/clients/03.png" alt="" style="left:0;top:0;width:100%;height:100%"></span></li>
+        <li class="cell" style="--i:3"><span class="logo" style="width:57.10%;aspect-ratio:125.42/28.5"><img src="assets/clients/04.png" alt="" style="left:0;top:0;width:100%;height:100%"></span></li>
+        <li class="cell" style="--i:4"><span class="logo" style="width:82.87%;aspect-ratio:182.03/21.09"><img src="assets/clients/05.png" alt="" style="left:0;top:0;width:100%;height:100%"></span></li>
+        <li class="cell" style="--i:5"><span class="logo" style="width:35.29%;aspect-ratio:77.51/41.25"><img src="assets/clients/06.png" alt="" style="left:0;top:0;width:100%;height:100%"></span></li>
+        <li class="cell" style="--i:6"><span class="logo" style="width:80.66%;aspect-ratio:177.17/14.66"><img src="assets/clients/07.png" alt="" style="width:95.54%;height:100%;left:1.87%;top:0%"></span></li>
+        <li class="cell" style="--i:7"><span class="logo" style="width:20.01%;aspect-ratio:43.96/42.75"><img src="assets/clients/08.png" alt="" style="left:0;top:0;width:100%;height:100%"></span></li>
+        <li class="cell" style="--i:8"><span class="logo" style="width:81.89%;aspect-ratio:179.89/38.98"><img src="assets/clients/09.png" alt="" style="width:100%;height:461.54%;left:0%;top:-181.54%"></span></li>
+        <li class="cell" style="--i:9"><span class="logo" style="width:70.89%;aspect-ratio:155.71/60.75"><img src="assets/clients/10.png" alt="" style="left:0;top:0;width:100%;height:100%"></span></li>
+        <li class="cell" style="--i:10"><span class="logo" style="width:59.75%;aspect-ratio:131.25/42"><img src="assets/clients/11.png" alt="" style="left:0;top:0;width:100%;height:100%"></span></li>
+        <li class="cell" style="--i:11"><span class="logo" style="width:59.75%;aspect-ratio:131.25/22.43"><img src="assets/clients/12-a.svg" alt="" style="left:0.0%;top:0.0%;width:17.20%;height:99.89%"><img src="assets/clients/12-b.svg" alt="" style="left:22.04%;top:10.92%;width:77.96%;height:77.07%"></span></li>
+        <li class="cell" style="--i:12"><span class="logo" style="width:69.65%;aspect-ratio:153/86.125"><img src="assets/clients/13.png" alt="" style="width:100%;height:177.65%;left:0%;top:-38.83%"></span></li>
+        <li class="cell" style="--i:13"><span class="logo" style="width:25.28%;aspect-ratio:55.54/21.75"><img src="assets/clients/14.png" alt="" style="left:0;top:0;width:100%;height:100%"></span></li>
+        <li class="cell" style="--i:14"><span class="logo" style="width:38.97%;aspect-ratio:85.61/25.5"><img src="assets/clients/15.png" alt="" style="width:100.27%;height:142.86%;left:-0.13%;top:-42.86%"></span></li>
+        <li class="cell" style="--i:15"><span class="logo" style="width:64.59%;aspect-ratio:141.87/27"><img src="assets/clients/16.png" alt="" style="left:0;top:0;width:100%;height:100%"></span></li>
+        <li class="cell" style="--i:16"><span class="logo" style="width:68.87%;aspect-ratio:151.27/19.5"><img src="assets/clients/17.png" alt="" style="left:0;top:0;width:100%;height:100%"></span></li>
+        <li class="cell" style="--i:17"><span class="logo" style="width:47.12%;aspect-ratio:103.5/29.49"><img src="assets/clients/18.png" alt="" style="left:0;top:0;width:100%;height:100%"></span></li>
+        <li class="cell" style="--i:18"><span class="logo" style="width:45.75%;aspect-ratio:100.5/27"><img src="assets/clients/19.svg" alt="" style="left:0;top:0;width:100%;height:100%"></span></li>
+        <li class="cell" style="--i:19"><span class="logo" style="width:76.14%;aspect-ratio:167.25/13.98"><img src="assets/clients/20.png" alt="" style="left:0;top:0;width:100%;height:100%"></span></li>
+        <li class="cell" style="--i:20"><span class="logo" style="width:34.34%;aspect-ratio:75.44/25.5"><img src="assets/clients/21.png" alt="" style="left:0;top:0;width:100%;height:100%"></span></li>
+        <li class="cell" style="--i:21"><span class="logo" style="width:46.44%;aspect-ratio:102/33"><img src="assets/clients/22.png" alt="" style="left:0;top:0;width:100%;height:100%"></span></li>
+        <li class="cell" style="--i:22"><span class="logo" style="width:41.50%;aspect-ratio:91.15/35.25"><img src="assets/clients/23.png" alt="" style="left:0;top:0;width:100%;height:100%"></span></li>
+        <li class="cell" style="--i:23"><span class="logo" style="width:69.99%;aspect-ratio:153.75/17.81"><img src="assets/clients/24.png" alt="" style="left:0;top:0;width:100%;height:100%"></span></li>
+        <li class="cell" style="--i:24"><span class="logo" style="width:42.91%;aspect-ratio:94.26/30"><img src="assets/clients/25.png" alt="" style="left:0;top:0;width:100%;height:100%"></span></li>
+        <li class="cell" style="--i:25"><span class="logo" style="width:53.26%;aspect-ratio:117/33"><img src="assets/clients/26.png" alt="" style="left:0;top:0;width:100%;height:100%"></span></li>
+        <li class="cell" style="--i:26"><span class="logo" style="width:28.37%;aspect-ratio:62.31/60"><img src="assets/clients/27.png" alt="" style="left:0;top:0;width:100%;height:100%"></span></li>
+        <li class="cell" style="--i:27"><span class="logo" style="width:53.03%;aspect-ratio:116.49/48"><img src="assets/clients/28.png" alt="" style="left:0;top:0;width:100%;height:100%"></span></li>
+        <li class="cell" style="--i:28"><span class="logo" style="width:44.10%;aspect-ratio:96.88/23.25"><img src="assets/clients/29.png" alt="" style="left:0;top:0;width:100%;height:100%"></span></li>
+        <li class="cell" style="--i:29"><span class="logo" style="width:68.29%;aspect-ratio:150/37.5"><img src="assets/clients/30.png" alt="" style="width:100%;height:200%;left:0%;top:-53.33%"></span></li>
+        <li class="cell" style="--i:30"><span class="logo" style="width:48.27%;aspect-ratio:106.04/33.75"><img src="assets/clients/31.png" alt="" style="left:0;top:0;width:100%;height:100%"></span></li>
+        <li class="cell" style="--i:31"><span class="logo" style="width:61.07%;aspect-ratio:134.15/44.25"><img src="assets/clients/32.png" alt="" style="left:0;top:0;width:100%;height:100%"></span></li>
+        <li class="cell" style="--i:32"><span class="logo" style="width:50.53%;aspect-ratio:111/27"><img src="assets/clients/33.png" alt="" style="left:0;top:0;width:100%;height:100%"></span></li>
+        <li class="cell" style="--i:33"><span class="logo" style="width:39.12%;aspect-ratio:85.94/33"><img src="assets/clients/34.png" alt="" style="width:100.36%;height:145.83%;left:-0.18%;top:-20.83%"></span></li>
+        <li class="cell" style="--i:34"><span class="logo" style="width:80.24%;aspect-ratio:176.25/36.73"><img src="assets/clients/35-a.svg" alt="" style="left:0.0%;top:44.79%;width:100.00%;height:46.86%"><img src="assets/clients/35-b.svg" alt="" style="left:42.0%;top:36.42%;width:14.23%;height:63.56%"><img src="assets/clients/35-c.svg" alt="" style="left:44.11%;top:0.02%;width:9.89%;height:44.13%"></span></li>
+        <li class="cell" style="--i:35"><span class="logo" style="width:54.91%;aspect-ratio:120.61/52.5"><img src="assets/clients/36.png" alt="" style="left:0;top:0;width:100%;height:100%"></span></li>
+        <li class="cell" style="--i:36"><span class="logo" style="width:64.22%;aspect-ratio:141.07/20.25"><img src="assets/clients/37.png" alt="" style="left:0;top:0;width:100%;height:100%"></span></li>
+        <li class="cell" style="--i:37"><span class="logo" style="width:77.60%;aspect-ratio:170.45/17.25"><img src="assets/clients/38.png" alt="" style="left:0;top:0;width:100%;height:100%"></span></li>
+        <li class="cell" style="--i:38"><span class="logo" style="width:45.84%;aspect-ratio:100.69/33.75"><img src="assets/clients/39.png" alt="" style="left:0;top:0;width:100%;height:100%"></span></li>
+        <li class="cell" style="--i:39"><span class="logo" style="width:55.43%;aspect-ratio:121.76/40.5"><img src="assets/clients/40.png" alt="" style="left:0;top:0;width:100%;height:100%"></span></li>
+    </ul>
+  </section>
+
+  <footer class="hi" id="contact">
+    <svg class="underwire" viewBox="0 0 1200 90" preserveAspectRatio="none" aria-hidden="true">
+      <path id="underPath" d="M4 60 H1040 A18 18 0 0 0 1040 24 H1150 A26 26 0 0 1 1150 76 H1060 A12 12 0 0 1 1060 52 H1120"/>
+    </svg>
+    <div class="links">
+      <a href="#">INSTAGRAM</a>
+      <a href="#">BEHANCE</a>
+      <a href="#">LINKEDIN</a>
+      <p class="copy">© 2026 PAPERSEOUL. All Rights Reserved.</p>
+    </div>
+  </footer>
+</main>
+
+<dialog class="menu" id="menu" aria-label="메뉴">
+  <div class="bar"><span aria-label="PAPER SEOUL"><span class="brand" role="img" aria-label="PAPER SEOUL"><i class="b1"></i><i class="b2"></i></span></span><button type="button" id="menuClose">CLOSE</button></div>
+  <nav>
+    <a href="#works">Works</a>
+    <a href="#clients">Clients</a>
+    <a href="#contact">Contact</a>
+  </nav>
+</dialog>
+
+<script>
+(function(){
+  var d = document.getElementById('menu');
+  document.getElementById('menuBtn').addEventListener('click', function(){ d.showModal ? d.showModal() : d.setAttribute('open',''); });
+  document.getElementById('menuClose').addEventListener('click', function(){ d.close ? d.close() : d.removeAttribute('open'); });
+  // Intro paragraph: light under the cursor (the layer itself ignores pointer events, so track the window)
+  var lead = document.querySelector('.between .lead');
+  addEventListener('pointermove', function(e){
+    var r = lead.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+    lead.style.setProperty('--x', x + 'px'); lead.style.setProperty('--y', y + 'px');
+    lead.classList.toggle('lit', x > -150 && y > -150 && x < r.width + 150 && y < r.height + 150);
+  }, { passive: true });
+  d.querySelectorAll('nav a').forEach(function(a){ a.addEventListener('click', function(){ d.close ? d.close() : d.removeAttribute('open'); }); });
+
+  // statement: scroll-driven spin + zoom of the P clip mask (crisp at any scale: the SVG redraws, nothing is bitmap-scaled)
+  var st = document.querySelector('.stmt');
+  if (st) {
+    var pin = st.querySelector('.pin'), svg = st.querySelector('.pfill'), shape = st.querySelector('#pshape'), grad = st.querySelector('#pgrad'),
+        mask = st.querySelector('#pmask'), rings = st.querySelectorAll('.ring'), title = st.querySelector('.stmt-title'), fill = st.querySelector('.pfill rect'),
+        topbar = document.querySelector('.top'), still = matchMedia('(prefers-reduced-motion: reduce)').matches, SW = 0, SH = 0, queued = false;
+    var ease = function(v){ v = Math.max(0, Math.min(1, v)); return v * v * (3 - 2 * v); };
+    var size = function(){
+      SW = pin.clientWidth; SH = pin.clientHeight;
+      svg.setAttribute('viewBox', '0 0 ' + SW + ' ' + SH);
+      grad.setAttribute('x2', SW); mask.setAttribute('width', SW); mask.setAttribute('height', SH);
+      [0.3, 0.46].forEach(function(k, i){ rings[i].setAttribute('cx', SW / 2); rings[i].setAttribute('cy', SH / 2); rings[i].setAttribute('r', SH * k); });
+    };
+    var draw = function(){
+      queued = false;
+      var r = st.getBoundingClientRect();
+      if (r.bottom < 0 || r.top > innerHeight) return;
+      var p = Math.max(0, Math.min(1, -r.top / Math.max(1, r.height - SH)));
+      var z = still ? 1 : ease((p - 0.05) / 0.55), unit = 0.38 * SH / 4.2;   // the clip starts 38% of the view tall
+      var s = unit * Math.exp(Math.log(75) * z * z);                          // slow start, then rushes in until the plate covers the view
+      var fx = -0.393 * z, fy = -1.3 * z;                                     // zoom focus slides from the clip centre to the plate's solid bar
+      shape.setAttribute('transform', 'translate(' + SW / 2 + ' ' + SH / 2 + ') rotate(' + (90 + 180 * z) + ') scale(' + s + ') translate(' + (-fx) + ' ' + (-fy) + ')');
+      var ro = still ? 0 : 1 - ease(p / 0.2);
+      rings.forEach(function(c){ c.style.opacity = ro; });
+      fill.style.opacity = still ? 1 : ease(-r.top / (0.05 * (r.height - SH))); // cross-fades with the 3D clip, which lands in this exact pose as the section pins
+      var t = still ? 1 : ease((p - 0.55) / 0.25);
+      title.style.clipPath = 'inset(0 ' + (100 - t * 100).toFixed(2) + '% 0 0)';
+      topbar.classList.toggle('on-fill', z > 0.9 && r.top <= 0 && r.bottom >= SH); // no dark header fade over the blue
+    };
+    var queue = function(){ if (!queued) { queued = true; requestAnimationFrame(draw); } };
+    // the rainbow keeps flowing (ref itsoffbrand): reflected bands slide sideways and sway a little, only while the section is on screen
+    var flow = function(ms){
+      requestAnimationFrame(flow);
+      var r = st.getBoundingClientRect();
+      if (still || r.bottom < 0 || r.top > innerHeight) return;
+      grad.setAttribute('gradientTransform', 'rotate(' + (12 * Math.sin(ms / 4000)).toFixed(2) + ' ' + SW / 2 + ' ' + SH / 2 + ') translate(' + ((ms * 0.1) % (SW * 2)).toFixed(1) + ' 0)');
+    };
+    size(); draw(); requestAnimationFrame(flow);
+    addEventListener('scroll', queue, { passive: true });
+    addEventListener('resize', function(){ size(); queue(); });
+  }
+
+  // logo grid reveals once it enters view
+  var logos = document.getElementById('logos');
+  if ('IntersectionObserver' in window) {
+    var io = new IntersectionObserver(function(es){ es.forEach(function(e){ if (e.isIntersecting) { logos.classList.add('in'); io.disconnect(); } }); }, { threshold: 0.25 });
+    io.observe(logos);
+  } else { logos.classList.add('in'); }
+
+  // two work columns drift at different speeds
+  var featured = document.getElementById('works');
+  var colA = featured.querySelector('.col.a'), colB = featured.querySelector('.col.b');
+  var still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function drift(){
+    if (still || innerWidth < 760) { colA.style.transform = colB.style.transform = ''; return; }
+    var r = featured.getBoundingClientRect();
+    var p = (innerHeight - r.top) / (r.height + innerHeight);
+    p = Math.max(0, Math.min(1, p));
+    colA.style.transform = 'translate3d(0,' + (-p * 12).toFixed(2) + 'vh,0)';
+    colB.style.transform = 'translate3d(0,' + (p * 10).toFixed(2) + 'vh,0)';
+  }
+  addEventListener('scroll', drift, { passive: true }); addEventListener('resize', drift); drift();
+
+  // footer wire draws itself as you reach it
+  var up = document.getElementById('underPath');
+  var len = up.getTotalLength();
+  up.style.strokeDasharray = len; up.style.strokeDashoffset = len;
+  var foot = document.getElementById('contact');
+  function drawFoot(){
+    var r = foot.getBoundingClientRect();
+    // footer is shorter than 0.7 viewport now, so finish drawing by the time it is fully in view
+    var p = Math.max(0, Math.min(1, (innerHeight - r.top) / Math.min(innerHeight * 0.7, foot.offsetHeight)));
+    up.style.strokeDashoffset = (len * (1 - p)).toFixed(1);
+  }
+  addEventListener('scroll', drawFoot, { passive: true }); drawFoot();
+})();
+</script>
+
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js" } }
+</script>
+<script type="module">
+import * as THREE from 'three';
+
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const $ = s => document.querySelector(s);
+const clamp01 = v => Math.max(0, Math.min(1, v));
+const smooth = v => v * v * (3 - 2 * v);
+const win = (t, a, b) => smooth(clamp01((t - a) / (b - a)));
+const backOut = v => { const c = 1.7; const x = v - 1; return v <= 0 ? 0 : 1 + (c + 1) * x * x * x + c * x * x; };
+
+const canvas = $('#gl');
+const L = { word: $('.wordmark'), foot: $('.herofoot'), between: $('.between') };
+const header = $('.top'), stmt = $('.stmt');
+
+/* scroll -> t */
+const keys = [...document.querySelectorAll('[data-k]')];
+let anchors = [];
+function measure(){
+  const max = document.documentElement.scrollHeight - innerHeight;
+  anchors = keys.map(el => Math.min(el.getBoundingClientRect().top + scrollY, max));
+}
+function scrollT(){
+  const y = scrollY;
+  for (let i = 0; i < anchors.length - 1; i++) if (y < anchors[i + 1]) return i + clamp01((y - anchors[i]) / Math.max(1, anchors[i + 1] - anchors[i]));
+  return anchors.length - 1;
+}
+function setLayer(el, o, blur){
+  el.style.opacity = o.toFixed(3);
+  el.style.filter = blur > 0.05 ? `blur(${blur.toFixed(2)}px)` : 'none';
+}
+function updateDOM(t){
+  const hOut = win(t, 0.18, 0.5);
+  setLayer(L.word, 1 - hOut, hOut * 12);
+  L.word.style.transform = `translate3d(0,${(-hOut * 8).toFixed(2)}vh,0)`;
+  setLayer(L.foot, 1 - win(t, 0.08, 0.3), 0);
+  const bIn = win(t, 0.78, 1.05), bOut = win(t, 1.55, 1.8);
+  setLayer(L.between, bIn * (1 - bOut), (1 - bIn) * 10 + bOut * 10);
+  header.classList.toggle('solid', t > 1.8);
+  canvas.classList.toggle('over', t > 1.6);
+}
+
+let renderer = null;
+function start(){
+  try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true }); } catch (e) { renderer = null; }
+  if (!renderer) {
+    canvas.style.display = 'none';
+    measure(); addEventListener('resize', measure);
+    const loop = () => { requestAnimationFrame(loop); updateDOM(scrollT()); }; loop();
+  } else init();
+}
+// 시안2: the paper sheets turn on the compositor, so the heavy 3D start-up (context, shaders, env map: ~1.5s of main thread)
+// is held until the box sweep (0-0.9s) is over; any earlier it freezes the sweep, any later the line drawing (both main-thread)
+const FLIP_AT = 900; // ms after navigation: the box has swept in, the first sheet turns at 1.05s (CSS .page --at for --i 0)
+const holdFor = !reduce && document.documentElement.classList.contains('has-loader') && !window.loaderDone ? FLIP_AT - performance.now() : 0;
+if (holdFor > 0) setTimeout(start, holdFor); else start();
+
+function init(){
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.05;
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 100);
+  camera.position.set(0, 0, 11);
+  const HALF = Math.tan(THREE.MathUtils.degToRad(16)) * 11;
+
+  // studio reflections for chrome
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const env = new THREE.Scene(); env.background = new THREE.Color(0);
+  const box = (w, h, x, y, z, k, r = 1, g = 1, b = 1) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(k * r, k * g, k * b), side: THREE.DoubleSide })); m.position.set(x, y, z); m.lookAt(0, 0, 0); env.add(m); };
+  // cool steel-blue strips, like brushed chrome under a blue studio light
+  box(0.8, 12, -5, 0, -5, 4, 0.55, 0.72, 1.0);
+  box(0.8, 12, 5.5, -1, 4.5, 4, 0.78, 0.86, 1.0);
+  box(9, 0.6, 0, -6.5, -3, 2.5, 0.45, 0.6, 0.9);
+  box(12, 2.2, 0, 7, 2, 6); box(1.4, 12, -7, 0, 3, 4.5); box(1.2, 12, 7, 1, -2, 3); box(7, 7, 0, 0, 9, 1.15); box(4, .7, 4, -6, 4, 2.2);
+  scene.environment = pmrem.fromScene(env, 0.02).texture;
+
+  /* big wordmark drawn inside the 3D scene, behind the clips, so the glass can bend it */
+  const BACK_Z = -3;
+  const BACK_HALF = Math.tan(THREE.MathUtils.degToRad(16)) * (11 - BACK_Z);
+  const textCanvas = document.createElement('canvas');
+  const textCtx = textCanvas.getContext('2d');
+  const textTex = new THREE.CanvasTexture(textCanvas);
+  textTex.anisotropy = 8;
+  textTex.colorSpace = THREE.SRGBColorSpace; // canvas holds final sRGB pixels, same compositing as the DOM wordmark
+  const backMat = new THREE.ShaderMaterial({
+    uniforms: { map: { value: textTex }, uFade: { value: 1 }, uShift: { value: 0 }, uBg: { value: new THREE.Color('#0F0F0F') } },
+    vertexShader: 'varying vec2 vUv;\nvoid main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: [
+      'uniform sampler2D map; uniform float uFade; uniform float uShift; uniform vec3 uBg; varying vec2 vUv;',
+      'void main(){',
+      '  vec2 uv = vec2(vUv.x, vUv.y - uShift);',
+      '  vec3 c = (uv.y > 0.0 && uv.y < 1.0) ? texture2D(map, uv).rgb : uBg;',
+      '  gl_FragColor = vec4(mix(uBg, c, uFade), 1.0);',
+      '  #include <colorspace_fragment>',
+      '}'
+    ].join('\n')
+  });
+  const backdrop = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), backMat);
+  backdrop.position.z = BACK_Z;
+  scene.add(backdrop);
+  function drawBackText(){
+    const aspect = innerWidth / innerHeight;
+    const W = 1800, H = Math.min(4096, Math.round(W / aspect));
+    textCanvas.width = W; textCanvas.height = H;
+    textCtx.fillStyle = '#0F0F0F'; textCtx.fillRect(0, 0, W, H);
+    // same as the DOM .wordmark (Figma 142:2631): Figma 1440 grid across the viewport width
+    const k = W / 1440;
+    const g = textCtx.createLinearGradient(W / 2 - 676 * k, 0, W / 2 + 676 * k, 0);
+    g.addColorStop(0, 'rgba(27,27,30,.4)'); g.addColorStop(0.5, 'rgba(233,239,246,.4)'); g.addColorStop(1, 'rgba(27,27,30,.4)');
+    textCtx.fillStyle = g;
+    textCtx.font = `${Math.round(300 * k)}px "Anton SC", sans-serif`;
+    textCtx.letterSpacing = `${(-8 * k).toFixed(1)}px`;
+    textCtx.filter = `blur(${(5 * k).toFixed(1)}px)`; // shortcut: no blur where canvas filter is unsupported (older Safari)
+    textCtx.textAlign = 'center'; textCtx.textBaseline = 'alphabetic';
+    const m = textCtx.measureText('PAPER SEOUL');
+    textCtx.fillText('PAPER SEOUL', W / 2, H / 2 + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2);
+    textTex.needsUpdate = true;
+    warm = 2; // upload it while the loader still hides the 3D (also when the font lands late)
+  }
+  document.documentElement.classList.add('gl3d');
+  if (document.fonts && document.fonts.load) document.fonts.load('300px "Anton SC"').then(drawBackText).catch(() => {});
+
+  // fully clear glass: no tint, no film colour, only refraction, edge dispersion and thin reflections
+  const chrome = () => new THREE.MeshPhysicalMaterial({
+    color: 0xFFFFFF, metalness: 0, roughness: 0,
+    transmission: 1, thickness: 1.1, ior: 1.6, dispersion: 9,
+    specularIntensity: 0.7, envMapIntensity: 0.9,
+    clearcoat: 0.001, clearcoatRoughness: 0.08, iridescence: 0.001, iridescenceIOR: 1.3, iridescenceThicknessRange: [120, 300],
+    side: THREE.DoubleSide, transparent: true
+  });
+  const matA = chrome(), matB = chrome();
+  // glass turns to steel after the hero (same values as the Steal version), black steel at the Intro (okgocorp look);
+  // optional layers never hit 0, so no shader recompiles mid-scroll
+  const GLASS_COL = new THREE.Color(0xFFFFFF), STEEL_COL = new THREE.Color(0xC3CEDB), BLACK_COL = new THREE.Color(0x161B26); // faint navy: what still reflects reads blue, not white
+  const toSteel = (st, k) => { for (const m of [matA, matB]) {
+    m.color.lerpColors(GLASS_COL, STEEL_COL, st).lerp(BLACK_COL, k);
+    m.metalness = st; m.roughness = 0.14 * st + 0.18 * k;
+    m.transmission = Math.max(0.001, 1 - st); m.dispersion = Math.max(0.001, 9 * (1 - st));
+    m.specularIntensity = 0.7 + 0.3 * st; m.envMapIntensity = 0.9 + 0.1 * st - 0.5 * k;
+    m.clearcoat = Math.max(0.001, st * (1 - k)); m.iridescence = Math.max(0.001, 0.18 * st * (1 - k));
+  } };
+
+  /* clip path in local coords, resampled evenly by length */
+  const OX = -0.46, OY = 1.88;
+  const dense = [];
+  const add = (x, y) => dense.push([x + OX, y + OY]);
+  const line = (x0, y0, x1, y1) => { const n = Math.max(2, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 0.03)); for (let i = 0; i < n; i++) add(x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n); };
+  const arc = (cx, cy, r, a0, a1, ry) => { const v = ry === undefined ? r : ry; for (let i = 0; i < 40; i++) { const a = a0 + (a1 - a0) * i / 40; add(cx + r * Math.cos(a), cy + v * Math.sin(a)); } };
+  // outer free end (right) -> big bottom loop -> up the left leg into the plate
+  line(1, -1.27, 1, -3.22); arc(0.5, -3.22, 0.5, 0, -Math.PI);
+  line(0, -3.22, 0, -0.4);
+  // hidden bend inside the plate
+  arc(0.4165, -0.4, 0.4165, Math.PI, 0, 0.33);
+  // inner right leg out of the bowl -> small loop -> inner free end (left)
+  line(0.833, -0.4, 0.833, -2.58); arc(0.4915, -2.58, 0.3415, 0, -Math.PI);
+  line(0.15, -2.58, 0.15, -1.36); add(0.15, -1.36);
+  const N = 460;
+  const resample = pts => {
+    const cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+    const total = cum[cum.length - 1], out = new Float32Array(N * 2);
+    for (let i = 0, j = 0; i < N; i++) {
+      const d = total * i / (N - 1);
+      while (j < cum.length - 2 && cum[j + 1] < d) j++;
+      const f = (d - cum[j]) / Math.max(1e-6, cum[j + 1] - cum[j]);
+      out[i * 2] = pts[j][0] + (pts[j + 1][0] - pts[j][0]) * f;
+      out[i * 2 + 1] = pts[j][1] + (pts[j + 1][1] - pts[j][1]) * f;
+    }
+    return out;
+  };
+  const clipLocal = resample(dense);
+
+  /* a tube built once from its clip path (the path never changes); draw only moves the draw range.
+     Re-uploading it every frame made the CPU wait on a busy GPU: the hitches at the loader hand-off */
+  const RS = 14, RAD = 0.046;
+  function makeTube(mat){
+    const g = new THREE.BufferGeometry();
+    const pos = new Float32Array(N * RS * 3), nor = new Float32Array(N * RS * 3);
+    const idx = [];
+    for (let i = 0; i < N - 1; i++) for (let j = 0; j < RS; j++) {
+      const a = i * RS + j, b = i * RS + (j + 1) % RS, c = (i + 1) * RS + j, d = (i + 1) * RS + (j + 1) % RS;
+      idx.push(a, b, c, b, d, c);
+    }
+    g.setIndex(idx);
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+    const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false;
+    const capGeo = new THREE.SphereGeometry(RAD, 14, 10);
+    const c0 = new THREE.Mesh(capGeo, mat), c1 = new THREE.Mesh(capGeo, mat);
+    const grp = new THREE.Group(); grp.add(mesh, c0, c1);
+    grp.userData = { g, pos, nor, c0, c1 };
+    return grp;
+  }
+  function updateTube(tube, P, z, draw, ox = 0, oy = 0){
+    const { g, pos, nor, c0, c1 } = tube.userData;
+    if (!tube.userData.built) {
+      tube.userData.built = true;
+      for (let i = 0; i < N; i++) {
+        const a = Math.max(0, i - 1), b = Math.min(N - 1, i + 1);
+        let tx = P[b * 2] - P[a * 2], ty = P[b * 2 + 1] - P[a * 2 + 1];
+        const l = Math.hypot(tx, ty) || 1; tx /= l; ty /= l;
+        const nx = -ty, ny = tx;
+        for (let j = 0; j < RS; j++) {
+          const th = j / RS * Math.PI * 2, c = Math.cos(th), s = Math.sin(th);
+          const vx = nx * c, vy = ny * c, vz = s, k = (i * RS + j) * 3;
+          pos[k] = P[i * 2] - ox + vx * RAD; pos[k + 1] = P[i * 2 + 1] - oy + vy * RAD; pos[k + 2] = z + vz * RAD;
+          nor[k] = vx; nor[k + 1] = vy; nor[k + 2] = vz;
+        }
+      }
+      g.attributes.position.needsUpdate = true; g.attributes.normal.needsUpdate = true;
+    }
+    const seg = Math.max(0, Math.min(N - 1, Math.floor((N - 1) * draw)));
+    g.setDrawRange(0, seg * RS * 6);
+    c0.position.set(P[0] - ox, P[1] - oy, z); c0.visible = seg > 0;
+    c1.position.set(P[seg * 2] - ox, P[seg * 2 + 1] - oy, z); c1.visible = seg > 0;
+  }
+
+  /* P plates */
+  const ps = new THREE.Shape();
+  // P plate traced from the reference: stem on the left, round bowl on the right
+  ps.moveTo(-0.133, -1.16); ps.lineTo(0.267, -1.16); ps.lineTo(0.267, -0.807); ps.lineTo(0.6465, -0.807);
+  ps.absarc(0.6465, -0.4035, 0.4035, -Math.PI / 2, Math.PI / 2, false);
+  ps.lineTo(-0.083, 0); ps.quadraticCurveTo(-0.133, 0, -0.133, -0.05); ps.lineTo(-0.133, -1.16);
+  const hole = new THREE.Path(); hole.moveTo(0.267, -0.54); hole.lineTo(0.55, -0.54); hole.absarc(0.55, -0.39, 0.15, -Math.PI / 2, Math.PI / 2, false); hole.lineTo(0.267, -0.24); hole.lineTo(0.267, -0.54);
+  ps.holes.push(hole);
+  const plateGeo = new THREE.ExtrudeGeometry(ps, { depth: 0.14, bevelEnabled: true, bevelThickness: 0.03, bevelSize: 0.024, bevelSegments: 6, curveSegments: 48 });
+  const PCX = 0.4585, PCY = -0.58; // plate centre in path coords
+  const CLIP_LEN = 3.79; // plate top to loop bottom incl. wire radius, clip-local units
+  plateGeo.translate(-PCX, -PCY, -0.07);
+
+  const stage = new THREE.Group(); scene.add(stage);
+  const tubeA = makeTube(matA), tubeB = makeTube(matB);
+  const plateA = new THREE.Mesh(plateGeo, matA), plateB = new THREE.Mesh(plateGeo, matB);
+  // each clip sits in its own pivot group so it can turn on its own axis
+  const pivotA = new THREE.Group(), pivotB = new THREE.Group();
+  pivotA.add(tubeA, plateA); pivotB.add(tubeB, plateB);
+  stage.add(pivotA, pivotB);
+
+  // two coloured glints that orbit the clips so the sheen keeps shifting
+  const glintBlue = new THREE.PointLight(0x7FB2FF, 22, 14, 2);
+  const glintAmber = new THREE.PointLight(0xDCEBFF, 18, 14, 2);
+  const glintWhite = new THREE.PointLight(0xFFFFFF, 16, 12, 2);
+  scene.add(glintBlue, glintAmber, glintWhite);
+
+  /* shapes */
+  // two clips linked at their big loops: B is turned on its own long axis so its loop
+  // passes in front of A on one side and behind it on the other
+  const poseA = { x: -0.6, y: -0.2, z: 0, rz: 0.18, s: 1 };
+  const poseB = { x: 0.6, y: 0.2, z: 0, rz: -0.42, s: 1 };
+  const axisB = new THREE.Vector3(-Math.sin(poseB.rz), Math.cos(poseB.rz), 0).normalize();
+  const clipA = new Float32Array(N * 2), clipB = new Float32Array(N * 2);
+  const place = (out, pose) => {
+    const c = Math.cos(pose.rz), s = Math.sin(pose.rz);
+    for (let i = 0; i < N; i++) { const x = clipLocal[i * 2], y = clipLocal[i * 2 + 1]; out[i * 2] = pose.s * (x * c - y * s) + pose.x; out[i * 2 + 1] = pose.s * (x * s + y * c) + pose.y; }
+  };
+  place(clipA, poseA); place(clipB, poseB);
+
+  let mobile = false;
+
+  /* keyframes: linked logo -> B unhooks, A lies behind the Intro text -> A rides into the statement's 2D clip pose and
+     hands over to it -> small linked mark in the header (from Work on) */
+  // same numbers as the 2D clip in .stmt: 38% of the view tall, lying plate-right (SVG 90deg) = half a turn clockwise from the Intro pose
+  const STMT_S = 0.38 / 4.2 * HALF * 2, STMT_R = -Math.PI / 2;
+  const K = [
+    { g:{x:0,y:0,s:0.8},     solo:0, rot:0, b:1, tilt:1, black:0, calm:0, steel:0 },
+    { g:{x:0,y:0,s:0.25},    solo:1, rot:Math.PI / 2 - poseA.rz, b:0, tilt:0, black:1, calm:0, steel:1 }, // g follows .pclip (resize)
+    { g:{x:0,y:0,s:STMT_S},  solo:1, rot:STMT_R - poseA.rz, b:0, tilt:0, black:0, calm:1, steel:1 },     // view centre = the pinned 2D clip
+    { g:{x:0,y:2.8,s:0.085}, solo:0, rot:0, b:1, tilt:0, black:0, calm:0, steel:1 }                       // y follows MENU (resize)
+  ];
+  const holds = [0.28, 0.4, 0.9];
+  const mix = (a, b, t) => { if (typeof a === 'number') return a + (b - a) * t; const o = {}; for (const k in a) o[k] = mix(a[k], b[k], t); return o; };
+  function poseAt(t){
+    const last = K.length - 1;
+    if (t >= last) return K[last];
+    const i = Math.floor(t), u = t - i;
+    return mix(K[i], K[i + 1], smooth(clamp01((u - holds[i]) / (1 - holds[i]))));
+  }
+
+  let ready = false; // shaders compiled (see compileAsync below): nothing is drawn before, so no frame stalls on a compile
+  let warm = 2; // frames still drawn while the loader covers the page: start-up, and after a resize so uploads happen early
+  function resize(){
+    warm = 2;
+    const w = innerWidth, h = innerHeight;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h; camera.updateProjectionMatrix();
+    mobile = w <= 760; // same breakpoint as the CSS (max-width:760px)
+    const mb = $('#menuBtn').getBoundingClientRect(); // small header mark sits on the MENU line
+    K[3].g.y = HALF * (1 - 2 * (mb.top + mb.height / 2) / h);
+    backdrop.scale.set(BACK_HALF * 2 * camera.aspect, BACK_HALF * 2, 1);
+    drawBackText();
+    const pc = $('.between .pclip').getBoundingClientRect();
+    K[1].g.x = ((pc.left + pc.width / 2) / w * 2 - 1) * HALF * camera.aspect;
+    K[1].g.y = (1 - 2 * (pc.top + pc.height / 2) / h) * HALF;
+    K[1].g.s = pc.width * 0.92 / h * HALF * 2 / CLIP_LEN; // the clip fills ~92% of the Figma box
+    measure();
+  }
+  addEventListener('resize', resize);
+  addEventListener('load', resize);
+  if (document.fonts) document.fonts.ready.then(resize); // the Intro clip spot moves once the Intro font lands
+  resize();
+
+  const pointer = { x: 0, y: 0, sx: 0, sy: 0, moved: false, last: -Infinity, hold: 0 };
+  addEventListener('pointermove', e => { pointer.x = (e.clientX / innerWidth) * 2 - 1; pointer.y = (e.clientY / innerHeight) * 2 - 1; pointer.moved = true; }, { passive: true });
+
+  const clock = new THREE.Clock();
+  let tNow = 0;
+  const INTRO = 2.8;
+  // the line-drawing loader covers the page first. Behind it the 3D already sits complete (wires drawn, plates on),
+  // face-on and still, so the cross-fade swaps like for like and nothing new is drawn or uploaded at the hand-off.
+  // Without the loader (or if this module only arrives after it has gone) the 3D draws itself in (from 75%) instead.
+  const covered = document.documentElement.classList.contains('has-loader') && !window.loaderDone;
+  let introAt = covered ? -Infinity : Infinity, startAt = Infinity; // startAt: loader hand-off (3D motion eases in, backdrop wordmark rises)
+  const startIntro = () => { startAt = clock.getElapsedTime(); if (!covered) introAt = startAt - INTRO * 0.75; };
+  if (!covered) startIntro();
+  else document.addEventListener('loaderdone', startIntro, { once: true });
+  let phase = 0, lastTime = 0, headAngle = 0; // phase 0 = face-on
+  const eTmp = new THREE.Euler(), yAxis = new THREE.Vector3(0, 1, 0), qSpinY = new THREE.Quaternion();
+
+  function frame(){
+    requestAnimationFrame(frame);
+    if (document.hidden) return;
+    const time = clock.getElapsedTime();
+    const dt = Math.min(0.05, time - lastTime); lastTime = time;
+    const intro = reduce ? 1 : clamp01((time - introAt) / INTRO);
+    const drawA = smooth(clamp01(intro / 0.55));
+    const drawB = smooth(clamp01((intro - 0.25) / 0.55));
+    const platePop = clamp01((intro - 0.78) / 0.22);
+
+    tNow += (scrollT() - tNow) * (reduce ? 1 : 0.09);
+    updateDOM(tNow);
+    const p = poseAt(tNow);
+    toSteel(p.steel, p.black);
+
+    // B unhooks first: slides out of A along its own long axis, then fades; A moves on alone
+    const off = 1 - p.b, slide = smooth(clamp01(off * 1.8)) * 3.2, bAlpha = 1 - smooth(clamp01((off - 0.25) / 0.45));
+    pivotA.position.set(poseA.x * (1 - p.solo), poseA.y * (1 - p.solo), 0);
+    pivotB.position.set(poseB.x + axisB.x * slide, poseB.y + axisB.y * slide, 0);
+    // hand-over: over the first 5% of the statement pin the 3D fades out while the 2D clip fades in at the same pose
+    // (same formula on the 2D side); the 3D comes back only as the header mark, when Work arrives
+    const sr = stmt.getBoundingClientRect();
+    const hand = smooth(clamp01(-sr.top / (0.05 * (sr.height - innerHeight))));
+    const vis = Math.max(1 - hand, smooth(clamp01((tNow - 2.94) / 0.06))), bVis = bAlpha * vis;
+    updateTube(tubeA, clipA, poseA.z, drawA, poseA.x, poseA.y);
+    updateTube(tubeB, clipB, poseB.z, drawB * (bVis > 0.02 ? 1 : 0), poseB.x, poseB.y);
+    matA.opacity = vis; tubeA.visible = vis > 0.01;
+    matB.opacity = bVis; tubeB.visible = bVis > 0.02;
+
+    // plates follow their clip and pop on at the end of the intro
+    const placePlate = (mesh, pose, amt) => {
+      const c = Math.cos(pose.rz), s = Math.sin(pose.rz);
+      const x = PCX + OX, y = PCY + OY;
+      mesh.position.set(x * c - y * s, x * s + y * c + (1 - amt) * 0.6, pose.z + 0.01);
+      mesh.rotation.set(0, 0, pose.rz);
+      mesh.scale.setScalar(Math.max(0.0001, backOut(amt)));
+      mesh.visible = amt > 0.01;
+    };
+    placePlate(plateA, poseA, platePop);
+    placePlate(plateB, poseB, platePop);
+    plateA.visible = plateA.visible && vis > 0.01;
+    plateB.visible = plateB.visible && bVis > 0.02;
+
+    pointer.sx += (pointer.x - pointer.sx) * 0.08;
+    pointer.sy += (pointer.y - pointer.sy) * 0.08;
+    if (pointer.moved) { pointer.moved = false; pointer.last = time; }
+    pointer.hold += ((time - pointer.last < 2 ? 1 : 0) - pointer.hold) * Math.min(1, dt * 3); // 1 while the mouse moves, back to 0 two seconds after it stops
+    const gs = p.g.s * (mobile ? 1 - 0.34 * p.tilt : 1); // hero stage is 0.66 on mobile
+    stage.scale.setScalar(gs);
+    // hand-off: the clips start face-on like the line drawing they replace, then ease into their motion
+    // ease-out so the clips are already moving as the loader fades: no still beat between the box opening and the 3D
+    const live = reduce ? 1 : 1 - Math.pow(1 - clamp01((time - startAt) / 2), 2);
+    stage.position.set(p.g.x, p.g.y + (reduce ? 0 : Math.sin(time * 0.9) * 0.05 * Math.max(p.tilt, 0.5) * live * (1 - p.calm)), 0);
+    // hero: one continuous tumble that never snaps back; other sections keep a gentle sway
+    const motion = reduce ? 0 : Math.max(p.tilt, 0.28 * (1 - p.calm)) * live; // calm: holds still for the hand-over to the flat 2D clip
+    // hero follows the mouse (okgocorp): while it moves the tumble and the wobble step aside and the clip faces the cursor
+    const follow = reduce ? 0 : p.tilt * live * pointer.hold, quiet = 1 - 0.75 * follow;
+    const spinW = reduce ? 0 : p.tilt * live * (1 - pointer.hold);
+    phase += dt * 0.65 * spinW;
+    const restAngle = Math.round(phase / (Math.PI * 2)) * Math.PI * 2;
+    phase += (restAngle - phase) * (1 - spinW) * Math.min(1, dt * 2.5);
+    const sway = (1 - spinW) * motion;
+    // off-centre (Intro corner, header) the plate turns halfway toward the camera so it mirrors the front light, not the black sides
+    eTmp.set(
+      0.38 * Math.sin(time * 0.52) * motion * quiet + pointer.sy * 0.75 * p.tilt * live + 0.5 * Math.atan2(p.g.y, 11) + 0.3 * p.black, // black steel leans back: faces mirror the dark, rims catch the strips
+      phase + Math.sin(time * 0.6) * 0.35 * sway * quiet + pointer.sx * 0.9 * p.tilt * live - 0.5 * Math.atan2(p.g.x, 11),
+      0.14 * Math.sin(time * 0.36) * motion
+    );
+    stage.quaternion.setFromEuler(eTmp);
+    // the small mark in the header keeps turning slowly
+    const hdSpin = reduce ? 0 : clamp01((tNow - 2.85) / 0.15);
+    headAngle += dt * 0.9 * hdSpin;
+    if (hdSpin > 0) { qSpinY.setFromAxisAngle(yAxis, headAngle); stage.quaternion.multiply(qSpinY); }
+    // each clip also rocks on its own long axis, out of step with the other
+    // keep the link: A stays in its plane, B rocks a little on its long axis but never flattens while linked
+    pivotA.rotation.set(0, 0, p.rot); // Intro: A lies on its side, plate to the left; -> statement: half a turn clockwise, plate to the right
+    const linkTilt = 0.25 + (0.6 - 0.25) * live + Math.sin(time * 1.2) * 0.1 * motion; // B starts nearly flat (still clear of A), then turns to 0.6
+    pivotB.quaternion.setFromAxisAngle(axisB, linkTilt);
+
+    // move the glints and let the thin-film colour drift
+    const gt = reduce ? 0.6 : time * 0.55;
+    glintBlue.position.set(Math.cos(gt) * 3.4, Math.sin(gt * 1.3) * 2.6, 2.6 + Math.sin(gt * 0.7));
+    glintAmber.position.set(Math.cos(gt + 2.3) * 3.2, Math.sin(gt * 0.9 + 1.1) * 2.8, 2.4);
+    glintWhite.position.set(pointer.sx * 4, -pointer.sy * 3, 3.2);
+    // black steel keeps only the blue glint; the white and pale ones go out
+    glintBlue.intensity = 22 * (1 - 0.7 * p.black); glintAmber.intensity = 18 * (1 - p.black); glintWhite.intensity = 16 * (1 - p.black);
+    // wordmark behind the glass rises in from below as the loader lifts (DOM twin: .is-loading .wordmark span),
+    // then rises and dissolves with the first scroll, like before
+    const wordIn = reduce ? 1 : 1 - Math.pow(1 - clamp01((time - startAt) / 1.4), 5);
+    const wordGone = win(tNow, 0.18, 0.5);
+    backMat.uniforms.uFade.value = wordIn * (1 - wordGone);
+    backMat.uniforms.uShift.value = wordGone * 0.08 - (1 - wordIn) * 0.12;
+    backdrop.visible = wordGone < 0.999;
+
+    const film = 280 + Math.sin(gt * 0.8) * 40;
+    matA.iridescenceThicknessRange[1] = film; matB.iridescenceThicknessRange[1] = film;
+
+    // while the loader still covers the page, skip drawing (bar the warm-up frames): the GPU stays free for the
+    // loader's own animation; drawing the hidden 3D saturated it and the box opening and the hand-off stuttered
+    if (ready && (startAt < Infinity || warm > 0)) { if (warm > 0) warm--; renderer.render(scene, camera); }
+  }
+  // compile the scene's shaders in parallel on the GPU side (KHR_parallel_shader_compile) and draw only once they are ready:
+  // compiled inside the first render they blocked the main thread ~1s and froze the loader's line drawing. With the loader
+  // covering the canvas Chrome tends to finish them only at the hand-off, while the canvas is still near-transparent
+  Promise.resolve().then(() => renderer.compileAsync(scene, camera)).catch(() => {})
+    .then(() => { ready = true; warm = Math.max(warm, 2); if (!covered) startIntro(); }); // no loader: the draw-in starts with the first drawn frame
+  frame();
+}
+</script>
+</body>
+</html>
